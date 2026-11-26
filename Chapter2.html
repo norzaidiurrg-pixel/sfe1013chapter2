@@ -1,0 +1,1671 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QuantumLab 3D — Capacitance & RC Transient Simulator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <!-- Three.js r128 & OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Space Grotesk', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            space: {
+              950: '#040711',
+              900: '#080e1e',
+              800: '#0f172a',
+            },
+            neon: {
+              cyan: '#00f0ff',
+              blue: '#3b82f6',
+              violet: '#8b5cf6',
+              emerald: '#10b981',
+              amber: '#f59e0b',
+              rose: '#f43f5e'
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #040711;
+      color: #f8fafc;
+    }
+
+    /* Glassmorphism Scientific Panels */
+    .glass-panel {
+      background: rgba(9, 15, 32, 0.72);
+      backdrop-filter: blur(18px) saturate(160%);
+      -webkit-backdrop-filter: blur(18px) saturate(160%);
+      border: 1px solid rgba(56, 189, 248, 0.18);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    .glass-card {
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    }
+
+    /* Custom Precision Sliders */
+    input[type="range"].lab-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      background: rgba(30, 41, 59, 0.9);
+      border-radius: 999px;
+      outline: none;
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      cursor: pointer;
+    }
+
+    input[type="range"].lab-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #ffffff, #00f0ff 55%, #0284c7 100%);
+      box-shadow: 0 0 14px rgba(0, 240, 255, 0.85), 0 0 4px #ffffff;
+      cursor: pointer;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    input[type="range"].lab-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.18);
+      box-shadow: 0 0 20px rgba(0, 240, 255, 1), 0 0 6px #ffffff;
+    }
+
+    input[type="range"].lab-slider.violet-slider::-webkit-slider-thumb {
+      background: radial-gradient(circle at 35% 35%, #ffffff, #a855f7 55%, #6d28d9 100%);
+      box-shadow: 0 0 14px rgba(168, 85, 247, 0.85);
+    }
+
+    /* Neon Text Glows */
+    .glow-cyan {
+      text-shadow: 0 0 14px rgba(0, 240, 255, 0.55);
+    }
+    .glow-violet {
+      text-shadow: 0 0 14px rgba(168, 85, 247, 0.6);
+    }
+    .glow-emerald {
+      text-shadow: 0 0 14px rgba(16, 185, 129, 0.55);
+    }
+    .glow-rose {
+      text-shadow: 0 0 14px rgba(244, 63, 94, 0.55);
+    }
+
+    /* Custom Scrollbar for Drawer Panels */
+    .custom-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.3);
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(56, 189, 248, 0.3);
+      border-radius: 999px;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      background: radial-gradient(circle at 50% 42%, #0b1630 0%, #040711 78%);
+    }
+
+    /* Animated Pulse Ring */
+    @keyframes pulse-ring {
+      0% { transform: scale(0.95); opacity: 0.8; }
+      70% { transform: scale(1.25); opacity: 0; }
+      100% { transform: scale(0.95); opacity: 0; }
+    }
+    .animate-pulse-ring {
+      animation: pulse-ring 2s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+    }
+  </style>
+</head>
+<body class="font-sans antialiased text-slate-100">
+
+  <!-- 3D WebGL Canvas Viewport -->
+  <div id="canvas-container"></div>
+
+  <!-- Minimalist Floating Top Bar -->
+  <header class="fixed top-4 left-4 right-4 z-20 flex flex-wrap items-center justify-between gap-3 pointer-events-none">
+    <!-- Clean Brand Badge -->
+    <div class="glass-panel rounded-2xl px-4 py-2.5 flex items-center gap-3 pointer-events-auto">
+      <div class="w-3 h-3 rounded-full bg-cyan-400 shadow-[0_0_12px_#00f0ff]"></div>
+      <h1 class="font-display font-bold text-base sm:text-lg tracking-wide text-white">
+        QUANTUMLAB <span class="text-cyan-400 glow-cyan">3D</span>
+      </h1>
+    </div>
+
+    <!-- Clean Mode Switcher -->
+    <div class="glass-panel rounded-2xl p-1 flex items-center gap-1 pointer-events-auto">
+      <button id="btn-mode-capacitor" onclick="switchMode('capacitor')" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-300 bg-cyan-500/25 text-cyan-300 border border-cyan-400/50 shadow-[0_0_16px_rgba(0,240,255,0.2)]">
+        Capacitor 3D
+      </button>
+      <button id="btn-mode-circuit" onclick="switchMode('circuit')" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-300 text-slate-400 hover:text-white border border-transparent">
+        RC Circuit 3D
+      </button>
+    </div>
+
+    <!-- Minimal Utility Actions -->
+    <div class="glass-panel rounded-2xl p-1 flex items-center gap-1 pointer-events-auto">
+      <button onclick="resetCameraView()" class="px-3 py-2 rounded-xl text-xs font-medium text-slate-300 hover:text-cyan-300 hover:bg-slate-800/60 transition" title="Reset Camera">
+        Reset View
+      </button>
+      <button id="btn-toggle-hud" onclick="togglePanels()" class="px-3 py-2 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800/60 transition">
+        Hide UI
+      </button>
+    </div>
+  </header>
+
+  <!-- LEFT PANEL: Streamlined Essential Controls -->
+  <aside id="left-panel" class="fixed top-20 left-4 bottom-4 w-72 sm:w-80 z-10 flex flex-col pointer-events-none transition-transform duration-300">
+    <div class="glass-panel rounded-2xl p-4 flex-1 overflow-y-auto custom-scroll pointer-events-auto flex flex-col justify-between gap-4">
+
+      <!-- Mode A: Clean Capacitor Controls -->
+      <div id="controls-capacitor" class="flex flex-col gap-3.5">
+        <!-- Hero Capacitance Readout -->
+        <div class="glass-card rounded-xl p-4 flex items-center justify-between">
+          <div>
+            <span class="text-xs text-slate-400 block">Capacitance (C)</span>
+            <div class="flex items-baseline gap-1.5 mt-0.5">
+              <span id="readout-capacitance" class="font-mono text-3xl font-bold text-cyan-300 glow-cyan">17.7</span>
+              <span id="readout-capacitance-unit" class="font-mono text-sm font-semibold text-cyan-400">pF</span>
+            </div>
+          </div>
+          <div id="cap-delta-badge" class="px-2.5 py-1 rounded-lg text-xs font-mono font-semibold bg-slate-800/90 text-slate-400 border border-slate-700">
+            0.0%
+          </div>
+        </div>
+
+        <!-- Plate Area -->
+        <div class="glass-card rounded-xl p-3">
+          <div class="flex justify-between items-center mb-2">
+            <span class="text-xs font-medium text-slate-200">Plate Area (A)</span>
+            <span id="val-area" class="font-mono text-xs font-bold text-cyan-300">100 cm²</span>
+          </div>
+          <input id="slider-area" type="range" min="40" max="250" step="5" value="100" class="lab-slider" />
+        </div>
+
+        <!-- Plate Separation -->
+        <div class="glass-card rounded-xl p-3">
+          <div class="flex justify-between items-center mb-2">
+            <span class="text-xs font-medium text-slate-200">Separation (d)</span>
+            <span id="val-sep" class="font-mono text-xs font-bold text-violet-300">5.0 mm</span>
+          </div>
+          <input id="slider-sep" type="range" min="2.0" max="15.0" step="0.5" value="5.0" class="lab-slider violet-slider" />
+        </div>
+
+        <!-- Voltage -->
+        <div class="glass-card rounded-xl p-3">
+          <div class="flex justify-between items-center mb-2">
+            <span class="text-xs font-medium text-slate-200">Voltage (V)</span>
+            <span id="val-cap-voltage" class="font-mono text-xs font-bold text-amber-300">12.0 V</span>
+          </div>
+          <input id="slider-cap-voltage" type="range" min="0" max="24" step="1" value="12" class="lab-slider" />
+        </div>
+
+        <!-- Dielectric Material -->
+        <div class="glass-card rounded-xl p-3">
+          <div class="flex justify-between items-center mb-2">
+            <span class="text-xs font-medium text-slate-200">Dielectric</span>
+            <span id="val-dielectric-k" class="font-mono text-xs font-bold text-emerald-300">εᵣ = 1.0</span>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button onclick="setDielectric('vacuum')" id="diel-vacuum" class="diel-btn py-2 px-2.5 rounded-lg text-xs font-medium border border-cyan-400/60 bg-cyan-500/20 text-white transition">
+              Vacuum (1.0)
+            </button>
+            <button onclick="setDielectric('teflon')" id="diel-teflon" class="diel-btn py-2 px-2.5 rounded-lg text-xs font-medium border border-slate-700/80 bg-slate-900/50 text-slate-300 hover:border-slate-500 transition">
+              Teflon (2.1)
+            </button>
+            <button onclick="setDielectric('glass')" id="diel-glass" class="diel-btn py-2 px-2.5 rounded-lg text-xs font-medium border border-slate-700/80 bg-slate-900/50 text-slate-300 hover:border-slate-500 transition">
+              Glass (4.7)
+            </button>
+            <button onclick="setDielectric('ceramic')" id="diel-ceramic" class="diel-btn py-2 px-2.5 rounded-lg text-xs font-medium border border-slate-700/80 bg-slate-900/50 text-slate-300 hover:border-slate-500 transition">
+              Ceramic (8.5)
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mode B: Clean RC Circuit Controls -->
+      <div id="controls-circuit" class="hidden flex-col gap-3.5">
+        <!-- Switch Action Buttons -->
+        <div class="glass-card rounded-xl p-3">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-medium text-slate-200">Circuit Switch</span>
+            <span id="switch-status-pill" class="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">CHARGING</span>
+          </div>
+          <div class="grid grid-cols-3 gap-1.5">
+            <button onclick="setCircuitState('charge')" id="sw-charge" class="py-2 rounded-lg text-xs font-semibold bg-emerald-500/25 text-emerald-300 border border-emerald-400/60 transition">
+              Charge
+            </button>
+            <button onclick="setCircuitState('open')" id="sw-open" class="py-2 rounded-lg text-xs font-semibold bg-slate-900/60 text-slate-400 border border-slate-700 hover:text-white transition">
+              Open
+            </button>
+            <button onclick="setCircuitState('discharge')" id="sw-discharge" class="py-2 rounded-lg text-xs font-semibold bg-slate-900/60 text-slate-400 border border-slate-700 hover:text-white transition">
+              Discharge
+            </button>
+          </div>
+        </div>
+
+        <!-- Compact Charge Progress & Live Readout -->
+        <div class="glass-card rounded-xl p-3.5 flex items-center gap-3.5">
+          <div class="relative w-14 h-14 flex-shrink-0">
+            <svg class="w-14 h-14 -rotate-90" viewBox="0 0 64 64">
+              <circle cx="32" cy="32" r="26" stroke="rgba(30,41,59,0.9)" stroke-width="6" fill="none" />
+              <circle id="charge-ring" cx="32" cy="32" r="26" stroke="#00f0ff" stroke-width="6" stroke-linecap="round" fill="none" stroke-dasharray="163.36" stroke-dashoffset="163.36" class="transition-all duration-75" />
+            </svg>
+            <div class="absolute inset-0 flex items-center justify-center">
+              <span id="charge-percent-text" class="font-mono text-xs font-bold text-white">0%</span>
+            </div>
+          </div>
+          <div class="flex-1 grid grid-cols-2 gap-2">
+            <div>
+              <span class="text-[10px] text-slate-400 block">Voltage Vc</span>
+              <span id="telemetry-vc" class="font-mono text-sm font-bold text-cyan-300 glow-cyan">0.00 V</span>
+            </div>
+            <div>
+              <span class="text-[10px] text-slate-400 block">Current I</span>
+              <span id="telemetry-ic" class="font-mono text-sm font-bold text-amber-300">0.00 mA</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Battery Voltage -->
+        <div class="glass-card rounded-xl p-3">
+          <div class="flex justify-between items-center mb-1.5">
+            <span class="text-xs font-medium text-slate-200">Battery (V₀)</span>
+            <span id="val-rc-voltage" class="font-mono text-xs font-bold text-amber-300">12.0 V</span>
+          </div>
+          <input id="slider-rc-voltage" type="range" min="3" max="24" step="1" value="12" class="lab-slider" />
+        </div>
+
+        <!-- Resistance -->
+        <div class="glass-card rounded-xl p-3">
+          <div class="flex justify-between items-center mb-1.5">
+            <span class="text-xs font-medium text-slate-200">Resistance (R)</span>
+            <span id="val-rc-resistance" class="font-mono text-xs font-bold text-rose-300">5.0 kΩ</span>
+          </div>
+          <input id="slider-rc-resistance" type="range" min="1" max="20" step="0.5" value="5.0" class="lab-slider" />
+        </div>
+
+        <!-- Capacitance -->
+        <div class="glass-card rounded-xl p-3">
+          <div class="flex justify-between items-center mb-1.5">
+            <span class="text-xs font-medium text-slate-200">Capacitance (C)</span>
+            <span id="val-rc-capacitance" class="font-mono text-xs font-bold text-cyan-300">500 µF</span>
+          </div>
+          <input id="slider-rc-capacitance" type="range" min="100" max="1500" step="50" value="500" class="lab-slider violet-slider" />
+        </div>
+
+        <!-- Speed & Reset Row -->
+        <div class="glass-card rounded-xl p-3 flex flex-col gap-2">
+          <div class="flex justify-between items-center">
+            <span class="text-xs font-medium text-slate-200">Sim Speed</span>
+            <span id="val-sim-speed" class="font-mono text-xs font-bold text-emerald-300">1.0x</span>
+          </div>
+          <input id="slider-sim-speed" type="range" min="0.2" max="3.0" step="0.2" value="1.0" class="lab-slider" />
+          <div class="flex items-center justify-between pt-1">
+            <span id="readout-tau" class="font-mono text-xs text-cyan-300">τ = 2.50 s</span>
+            <button onclick="resetCircuitSimulation()" class="text-xs font-mono text-slate-300 hover:text-cyan-300 underline transition">
+              Reset t = 0s
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Concise 1-Line Formula Summary -->
+      <div class="glass-card rounded-xl px-3.5 py-2.5 flex items-center justify-between font-mono text-xs">
+        <span class="text-slate-400" id="formula-label">Formula</span>
+        <span class="text-cyan-300 font-semibold" id="formula-display">C = ε₀·εᵣ·A / d</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- RIGHT PANEL: Clean Live Graphs -->
+  <aside id="right-panel" class="fixed top-20 right-4 bottom-4 w-72 sm:w-80 z-10 flex flex-col pointer-events-none transition-transform duration-300">
+    <div class="glass-panel rounded-2xl p-4 flex-1 overflow-y-auto custom-scroll pointer-events-auto flex flex-col justify-between gap-3">
+      <!-- Graph 1 -->
+      <div class="glass-card rounded-xl p-3 flex-1 flex flex-col gap-2">
+        <div class="flex items-center justify-between">
+          <span id="graph1-title" class="text-xs font-semibold text-cyan-300">Capacitance vs. Separation</span>
+          <span id="graph1-badge" class="font-mono text-[10px] text-slate-400">C ∝ 1/d</span>
+        </div>
+        <div class="relative flex-1 min-h-[150px] rounded-lg overflow-hidden bg-space-950/90 border border-slate-800">
+          <canvas id="canvas-graph-1" class="w-full h-full block"></canvas>
+        </div>
+      </div>
+
+      <!-- Graph 2 -->
+      <div class="glass-card rounded-xl p-3 flex-1 flex flex-col gap-2">
+        <div class="flex items-center justify-between">
+          <span id="graph2-title" class="text-xs font-semibold text-violet-300">Stored Energy vs. Dielectric</span>
+          <span id="graph2-badge" class="font-mono text-[10px] text-slate-400">U = ½CV²</span>
+        </div>
+        <div class="relative flex-1 min-h-[150px] rounded-lg overflow-hidden bg-space-950/90 border border-slate-800">
+          <canvas id="canvas-graph-2" class="w-full h-full block"></canvas>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Subtle Bottom Trademark Footer -->
+  <footer class="fixed bottom-3 left-1/2 -translate-x-1/2 z-10 pointer-events-none">
+    <div class="px-3 py-1 rounded-full bg-space-950/60 backdrop-blur-md border border-slate-800/70">
+      <span class="font-mono text-[11px] tracking-wider text-slate-400/90">TSZaidi@2026</span>
+    </div>
+  </footer>
+
+  <script>
+    /**
+     * ============================================================================
+     * QUANTUMLAB 3D: INTERACTIVE CAPACITANCE & RC CIRCUIT SIMULATOR
+     * ============================================================================
+     * Architecture:
+     * 1. Simulation State & Exact Physics Engine
+     * 2. Procedural High-Resolution PBR Textures (Brushed Metal, Resistor Bands, Battery Wrap, Grid)
+     * 3. Three.js 3D Scene:
+     *    - Group A: Parallel-Plate Capacitor (Animated Plates, Dielectric Slab, Charge Particles, E-Field Vectors)
+     *    - Group B: 3D RC Electronics Benchtop (Battery, Color-Coded Resistor, Electrolytic Capacitor, Animated Knife Switch, Copper Wires, Electron Flow Particles)
+     * 4. Real-Time Scientific Oscilloscope Graphs (Canvas 2D with Glowing Curves & τ Markers)
+     */
+
+    // --------------------------------------------------------------------------
+    // 1. PHYSICS CONSTANTS & APPLICATION STATE
+    // --------------------------------------------------------------------------
+    const EPSILON_0 = 8.854187817e-12; // F/m
+
+    const DIELECTRICS = {
+      vacuum:  { name: 'Vacuum / Air',     k: 1.0, color: 0x38bdf8, opacity: 0.08, emissive: 0x0284c7 },
+      teflon:  { name: 'PTFE Teflon',      k: 2.1, color: 0xe2e8f0, opacity: 0.32, emissive: 0x475569 },
+      glass:   { name: 'Borosilicate Glass', k: 4.7, color: 0x00f0ff, opacity: 0.28, emissive: 0x0891b2 },
+      ceramic: { name: 'Titanium Ceramic', k: 8.5, color: 0xa855f7, opacity: 0.42, emissive: 0x6b21a8 }
+    };
+
+    const state = {
+      mode: 'capacitor', // 'capacitor' | 'circuit'
+      showEField: true,
+      panelsVisible: true,
+
+      // Mode A: Parallel-Plate Capacitor
+      areaCm2: 100,        // 40 to 250 cm^2
+      sepMm: 5.0,          // 2.0 to 15.0 mm
+      dielectricKey: 'vacuum',
+      capVoltage: 12.0,    // 0 to 24 V
+      prevCapacitancePF: 17.71,
+
+      // Mode B: RC Transient Circuit
+      rcState: 'charge',   // 'charge' | 'open' | 'discharge'
+      vSource: 12.0,       // V (3 to 24 V)
+      resistanceKOhm: 5.0, // kOhm (1 to 20 kOhm)
+      capacitanceUF: 500,  // uF (100 to 1500 uF)
+      simSpeed: 1.0,       // 0.2x to 3.0x
+
+      // Dynamic RC State Variables
+      simTime: 0.0,        // Elapsed time in current phase (s)
+      vc: 0.0,             // Instantaneous Capacitor Voltage (V)
+      ic: 0.0,             // Instantaneous Current (A)
+      history: []          // Array of { t, vc, ic, mode } for live plotting
+    };
+
+    // Compute initial baseline capacitance in pF
+    function computeParallelPlateCapacitancePF(areaCm2, sepMm, k) {
+      const areaM2 = areaCm2 * 1e-4;
+      const sepM = sepMm * 1e-3;
+      const capF = (EPSILON_0 * k * areaM2) / sepM;
+      return capF * 1e12; // pF
+    }
+    state.prevCapacitancePF = computeParallelPlateCapacitancePF(state.areaCm2, state.sepMm, DIELECTRICS[state.dielectricKey].k);
+
+    // --------------------------------------------------------------------------
+    // 2. PROCEDURAL CANVAS TEXTURES FOR REALISTIC 3D MATERIALS
+    // --------------------------------------------------------------------------
+    function createBrushedMetalTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(0, 0, 512, 512);
+
+      for (let i = 0; i < 4000; i++) {
+        const x = Math.random() * 512;
+        const y = Math.random() * 512;
+        const len = 20 + Math.random() * 80;
+        const alpha = 0.03 + Math.random() * 0.07;
+        ctx.strokeStyle = Math.random() > 0.5 ? `rgba(255,255,255,${alpha})` : `rgba(15,23,42,${alpha})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + len, y);
+        ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function createBatteryLabelTexture(voltage) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+
+      // Sleek dark metallic wrap
+      const grad = ctx.createLinearGradient(0, 0, 0, 256);
+      grad.addColorStop(0, '#0f172a');
+      grad.addColorStop(0.35, '#1e293b');
+      grad.addColorStop(0.7, '#090d16');
+      grad.addColorStop(1, '#020617');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 512, 256);
+
+      // Top Copper/Amber Positive Accent Band
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(0, 0, 120, 256);
+
+      // Glowing Cyan Stripe
+      ctx.fillStyle = '#00f0ff';
+      ctx.fillRect(120, 0, 10, 256);
+
+      // Typography on Battery Body
+      ctx.save();
+      ctx.translate(290, 128);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 44px "Space Grotesk", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${voltage.toFixed(1)}V DC`, 0, -10);
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = '600 20px "JetBrains Mono", monospace';
+      ctx.fillText('QUANTUM CELL • LI-ION', 0, 28);
+      ctx.restore();
+
+      // Plus & Minus symbols
+      ctx.fillStyle = '#090d16';
+      ctx.font = 'bold 54px sans-serif';
+      ctx.fillText('+', 42, 145);
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = 'bold 54px sans-serif';
+      ctx.fillText('−', 445, 145);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    function createResistorTexture(resistanceKOhm) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+
+      // Ceramic beige/blue precision body
+      const grad = ctx.createLinearGradient(0, 0, 0, 256);
+      grad.addColorStop(0, '#1e3a5f');
+      grad.addColorStop(0.5, '#2b5876');
+      grad.addColorStop(1, '#14263d');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 512, 256);
+
+      // Calculate standard EIA color bands for R in Ohms
+      const ohms = Math.round(resistanceKOhm * 1000);
+      const digits = String(ohms);
+      const colorTable = ['#090d16', '#78350f', '#ef4444', '#f97316', '#eab308', '#22c55e', '#3b82f6', '#a855f7', '#64748b', '#f8fafc'];
+
+      const d1 = parseInt(digits[0] || '1', 10);
+      const d2 = parseInt(digits[1] || '0', 10);
+      const mult = Math.max(0, digits.length - 2);
+
+      const bands = [
+        colorTable[d1],
+        colorTable[d2],
+        colorTable[Math.min(9, mult)],
+        '#fbbf24' // Gold 5% tolerance
+      ];
+
+      const positions = [120, 190, 260, 370];
+      bands.forEach((col, idx) => {
+        ctx.fillStyle = col;
+        ctx.fillRect(positions[idx], 0, 28, 256);
+      });
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    function createElectrolyticCapTexture(capacitanceUF, maxV) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+
+      // Deep Indigo/Violet Sleeve
+      ctx.fillStyle = '#1e1b4b';
+      ctx.fillRect(0, 0, 512, 256);
+
+      // Negative Polarity Stripe
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(0, 175, 512, 55);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 28px monospace';
+      ctx.fillText('−   −   −   −   −   −   −', 24, 212);
+
+      // Ratings Text
+      ctx.fillStyle = '#e0e7ff';
+      ctx.font = 'bold 38px "JetBrains Mono", monospace';
+      ctx.fillText(`${capacitanceUF} µF   ${maxV}V`, 40, 85);
+
+      ctx.fillStyle = '#818cf8';
+      ctx.font = '22px "Space Grotesk", sans-serif';
+      ctx.fillText('LOW-ESR ELECTROLYTIC  105°C', 40, 130);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    // --------------------------------------------------------------------------
+    // 3. THREE.JS 3D SCENE INITIALIZATION
+    // --------------------------------------------------------------------------
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x040711, 0.022);
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 200);
+    camera.position.set(0, 5.2, 12.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    container.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 4.5;
+    controls.maxDistance = 26;
+    controls.maxPolarAngle = Math.PI * 0.49;
+
+    // Cinematic Studio & Sci-Fi Laboratory Lighting
+    const ambientLight = new THREE.AmbientLight(0x1e293b, 1.4);
+    scene.add(ambientLight);
+
+    const keyLight = new THREE.DirectionalLight(0xe0f2fe, 2.2);
+    keyLight.position.set(8, 14, 10);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.width = 2048;
+    keyLight.shadow.mapSize.height = 2048;
+    keyLight.shadow.camera.near = 1;
+    keyLight.shadow.camera.far = 40;
+    const dShadow = 12;
+    keyLight.shadow.camera.left = -dShadow;
+    keyLight.shadow.camera.right = dShadow;
+    keyLight.shadow.camera.top = dShadow;
+    keyLight.shadow.camera.bottom = -dShadow;
+    scene.add(keyLight);
+
+    const cyanRimLight = new THREE.PointLight(0x00f0ff, 2.4, 28);
+    cyanRimLight.position.set(-8, 6, -6);
+    scene.add(cyanRimLight);
+
+    const violetRimLight = new THREE.PointLight(0x8b5cf6, 2.2, 28);
+    violetRimLight.position.set(8, 5, -7);
+    scene.add(violetRimLight);
+
+    // Optical Laboratory Table & Holographic Coordinate Grid
+    const benchGeo = new THREE.CylinderGeometry(16, 16, 0.5, 64);
+    const benchMat = new THREE.MeshStandardMaterial({
+      color: 0x060b19,
+      metalness: 0.75,
+      roughness: 0.28
+    });
+    const benchMesh = new THREE.Mesh(benchGeo, benchMat);
+    benchMesh.position.y = -3.25;
+    benchMesh.receiveShadow = true;
+    scene.add(benchMesh);
+
+    const gridHelper = new THREE.GridHelper(28, 28, 0x00f0ff, 0x1e293b);
+    gridHelper.position.y = -2.99;
+    gridHelper.material.opacity = 0.28;
+    gridHelper.material.transparent = true;
+    scene.add(gridHelper);
+
+    // Ambient Floating Dust Motes for Depth
+    const dustCount = 220;
+    const dustGeo = new THREE.BufferGeometry();
+    const dustPos = new Float32Array(dustCount * 3);
+    for (let i = 0; i < dustCount * 3; i += 3) {
+      dustPos[i] = (Math.random() - 0.5) * 26;
+      dustPos[i + 1] = (Math.random() - 0.2) * 14;
+      dustPos[i + 2] = (Math.random() - 0.5) * 26;
+    }
+    dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+    const dustMat = new THREE.PointsMaterial({ color: 0x38bdf8, size: 0.06, transparent: true, opacity: 0.45 });
+    const dustSystem = new THREE.Points(dustGeo, dustMat);
+    scene.add(dustSystem);
+
+    // --------------------------------------------------------------------------
+    // 3A. GROUP A: 3D PARALLEL-PLATE CAPACITOR ASSEMBLY
+    // --------------------------------------------------------------------------
+    const capacitorGroup = new THREE.Group();
+    scene.add(capacitorGroup);
+
+    const brushedTex = createBrushedMetalTexture();
+
+    // Top & Bottom Conductive Plates
+    const plateBaseGeo = new THREE.BoxGeometry(1, 0.22, 1);
+    const topPlateMat = new THREE.MeshStandardMaterial({
+      color: 0xf43f5e,
+      emissive: 0x881337,
+      emissiveIntensity: 0.35,
+      metalness: 0.85,
+      roughness: 0.22,
+      roughnessMap: brushedTex
+    });
+    const bottomPlateMat = new THREE.MeshStandardMaterial({
+      color: 0x00f0ff,
+      emissive: 0x0e7490,
+      emissiveIntensity: 0.35,
+      metalness: 0.85,
+      roughness: 0.22,
+      roughnessMap: brushedTex
+    });
+
+    const topPlate = new THREE.Mesh(plateBaseGeo, topPlateMat);
+    topPlate.castShadow = true;
+    topPlate.receiveShadow = true;
+    capacitorGroup.add(topPlate);
+
+    const bottomPlate = new THREE.Mesh(plateBaseGeo, bottomPlateMat);
+    bottomPlate.castShadow = true;
+    bottomPlate.receiveShadow = true;
+    capacitorGroup.add(bottomPlate);
+
+    // Precision Insulating Stand & Lead Rods
+    const rodMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.9, roughness: 0.2 });
+    const topRod = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 4.5, 16), rodMat);
+    capacitorGroup.add(topRod);
+
+    const bottomRod = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 4.5, 16), rodMat);
+    capacitorGroup.add(bottomRod);
+
+    const pedestalMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.2, 2.6, 0.35, 32),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.8, roughness: 0.3 })
+    );
+    pedestalMesh.position.y = -2.82;
+    pedestalMesh.receiveShadow = true;
+    capacitorGroup.add(pedestalMesh);
+
+    // Transparent Dielectric Slab Between Plates
+    const dielectricGeo = new THREE.BoxGeometry(0.96, 1, 0.96);
+    const dielectricMat = new THREE.MeshPhysicalMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.25,
+      transparent: true,
+      opacity: 0.12,
+      roughness: 0.1,
+      metalness: 0.05,
+      transmission: 0.65,
+      ior: 1.5
+    });
+    const dielectricMesh = new THREE.Mesh(dielectricGeo, dielectricMat);
+    capacitorGroup.add(dielectricMesh);
+
+    // Glowing Positive (+q) & Negative (-q) Charge Spheres on Plates
+    const chargeParticlesGroup = new THREE.Group();
+    capacitorGroup.add(chargeParticlesGroup);
+
+    const posChargePool = [];
+    const negChargePool = [];
+    const chargeGeo = new THREE.SphereGeometry(0.075, 14, 14);
+    const posChargeMat = new THREE.MeshBasicMaterial({ color: 0xfb7185 });
+    const negChargeMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+
+    const MAX_CHARGES = 64;
+    for (let i = 0; i < MAX_CHARGES; i++) {
+      const pMesh = new THREE.Mesh(chargeGeo, posChargeMat);
+      const nMesh = new THREE.Mesh(chargeGeo, negChargeMat);
+      chargeParticlesGroup.add(pMesh);
+      chargeParticlesGroup.add(nMesh);
+      posChargePool.push(pMesh);
+      negChargePool.push(nMesh);
+    }
+
+    // Animated Electric Field Arrows Between Plates
+    const eFieldGroup = new THREE.Group();
+    capacitorGroup.add(eFieldGroup);
+    const eFieldArrows = [];
+    const MAX_ARROWS = 36;
+
+    for (let i = 0; i < MAX_ARROWS; i++) {
+      const arrowGroup = new THREE.Group();
+      const shaftGeo = new THREE.CylinderGeometry(0.02, 0.02, 1, 8);
+      const headGeo = new THREE.ConeGeometry(0.065, 0.18, 12);
+      const arrowMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0.85 });
+
+      const shaft = new THREE.Mesh(shaftGeo, arrowMat);
+      const head = new THREE.Mesh(headGeo, arrowMat);
+      head.rotation.x = Math.PI; // Point downward (+ to -)
+      head.position.y = -0.5;
+
+      arrowGroup.add(shaft);
+      arrowGroup.add(head);
+      eFieldGroup.add(arrowGroup);
+      eFieldArrows.push({ group: arrowGroup, shaft, head, mat: arrowMat });
+    }
+
+    // --------------------------------------------------------------------------
+    // 3B. GROUP B: 3D RC ELECTRONIC BENCHTOP CIRCUIT
+    // --------------------------------------------------------------------------
+    const circuitGroup = new THREE.Group();
+    circuitGroup.visible = false;
+    scene.add(circuitGroup);
+
+    // Circuit Baseboard Breadboard Platform
+    const boardMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(11.5, 0.35, 7.2),
+      new THREE.MeshStandardMaterial({ color: 0x0b1224, metalness: 0.6, roughness: 0.35 })
+    );
+    boardMesh.position.y = -2.82;
+    boardMesh.receiveShadow = true;
+    circuitGroup.add(boardMesh);
+
+    // 1. 3D Cylindrical Battery (Left Side: x = -4.2)
+    const batteryGroup = new THREE.Group();
+    batteryGroup.position.set(-4.2, -1.55, 0);
+    circuitGroup.add(batteryGroup);
+
+    let batteryTex = createBatteryLabelTexture(state.vSource);
+    const batteryBodyMat = new THREE.MeshStandardMaterial({
+      map: batteryTex,
+      metalness: 0.45,
+      roughness: 0.3
+    });
+    const batteryBody = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 2.2, 32), batteryBodyMat);
+    batteryBody.castShadow = true;
+    batteryGroup.add(batteryBody);
+
+    const batteryTerminalTop = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.28, 0.28, 0.25, 24),
+      new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.9, roughness: 0.2 })
+    );
+    batteryTerminalTop.position.y = 1.2;
+    batteryGroup.add(batteryTerminalTop);
+
+    // 2. 3D Interactive Knife Switch (Top Left: x = -1.6, z = -2.2)
+    const switchGroup = new THREE.Group();
+    switchGroup.position.set(-1.6, -2.55, -2.2);
+    circuitGroup.add(switchGroup);
+
+    const switchBase = new THREE.Mesh(
+      new THREE.BoxGeometry(1.8, 0.18, 1.3),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.5, roughness: 0.4 })
+    );
+    switchGroup.add(switchBase);
+
+    // Contact Posts: Common (left), Charge A (top-right), Discharge B (bottom-right)
+    const postMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.9, roughness: 0.2 });
+    const postCommon = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.45, 16), postMat);
+    postCommon.position.set(-0.6, 0.25, 0);
+    switchGroup.add(postCommon);
+
+    const postChargeA = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.45, 16), postMat);
+    postChargeA.position.set(0.6, 0.25, -0.38);
+    switchGroup.add(postChargeA);
+
+    const postDischargeB = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.45, 16), postMat);
+    postDischargeB.position.set(0.6, 0.25, 0.38);
+    switchGroup.add(postDischargeB);
+
+    // Animated Pivoting Copper Blade
+    const switchPivot = new THREE.Group();
+    switchPivot.position.set(-0.6, 0.42, 0);
+    switchGroup.add(switchPivot);
+
+    const bladeMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(1.35, 0.08, 0.12),
+      new THREE.MeshStandardMaterial({ color: 0xf97316, metalness: 0.92, roughness: 0.15 })
+    );
+    bladeMesh.position.set(0.65, 0, 0);
+    switchPivot.add(bladeMesh);
+
+    const handleMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.08, 0.08, 0.45, 16),
+      new THREE.MeshStandardMaterial({ color: 0x00f0ff, emissive: 0x0284c7, emissiveIntensity: 0.5 })
+    );
+    handleMesh.position.set(1.32, 0.18, 0);
+    switchPivot.add(handleMesh);
+
+    // 3. 3D Precision Resistor with Color Bands (Top Right: x = 1.6, z = -2.2)
+    const resistorGroup = new THREE.Group();
+    resistorGroup.position.set(1.6, -2.15, -2.2);
+    circuitGroup.add(resistorGroup);
+
+    let resistorTex = createResistorTexture(state.resistanceKOhm);
+    const resistorMat = new THREE.MeshStandardMaterial({
+      map: resistorTex,
+      roughness: 0.35,
+      metalness: 0.15
+    });
+    const resistorBody = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 1.7, 28), resistorMat);
+    resistorBody.rotation.z = Math.PI / 2;
+    resistorBody.castShadow = true;
+    resistorGroup.add(resistorBody);
+
+    // Resistor Axial Leads & Standoffs
+    const resLead = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.05, 0.05, 2.6, 12),
+      rodMat
+    );
+    resLead.rotation.z = Math.PI / 2;
+    resistorGroup.add(resLead);
+
+    // 4. 3D Electrolytic Capacitor with Polarity & Internal Glow (Right Side: x = 4.2, z = 0)
+    const elecCapGroup = new THREE.Group();
+    elecCapGroup.position.set(4.2, -1.5, 0);
+    circuitGroup.add(elecCapGroup);
+
+    let elecCapTex = createElectrolyticCapTexture(state.capacitanceUF, 25);
+    const elecCapMat = new THREE.MeshStandardMaterial({
+      map: elecCapTex,
+      metalness: 0.4,
+      roughness: 0.3
+    });
+    const elecCapBody = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 2.3, 36), elecCapMat);
+    elecCapBody.castShadow = true;
+    elecCapGroup.add(elecCapBody);
+
+    // Aluminum Top Vent Cap + Glowing Charge Ring
+    const elecTopVent = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.82, 0.82, 0.08, 32),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.92, roughness: 0.18 })
+    );
+    elecTopVent.position.y = 1.16;
+    elecCapGroup.add(elecTopVent);
+
+    const capGlowRingMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0.1 });
+    const capGlowRing = new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.05, 16, 48), capGlowRingMat);
+    capGlowRing.rotation.x = Math.PI / 2;
+    capGlowRing.position.y = 1.15;
+    elecCapGroup.add(capGlowRing);
+
+    // 5. Metallic Copper Connecting Wires (CatmullRomCurve3 Tubes)
+    const wireMat = new THREE.MeshStandardMaterial({
+      color: 0xd97706,
+      metalness: 0.88,
+      roughness: 0.22
+    });
+
+    function buildWireTube(points) {
+      const curve = new THREE.CatmullRomCurve3(points);
+      const geo = new THREE.TubeGeometry(curve, 48, 0.055, 12, false);
+      const mesh = new THREE.Mesh(geo, wireMat);
+      mesh.castShadow = true;
+      circuitGroup.add(mesh);
+      return curve;
+    }
+
+    // Wire 1: Battery (+) -> Switch Terminal A
+    const curveBatToSw = buildWireTube([
+      new THREE.Vector3(-4.2, -0.35, 0),
+      new THREE.Vector3(-4.2, -0.35, -2.58),
+      new THREE.Vector3(-1.0, -2.25, -2.58)
+    ]);
+
+    // Wire 2: Switch Common -> Resistor -> Capacitor (+)
+    const curveSwToCap = buildWireTube([
+      new THREE.Vector3(-2.2, -2.25, -2.2),
+      new THREE.Vector3(0.3, -2.15, -2.2),
+      new THREE.Vector3(2.9, -2.15, -2.2),
+      new THREE.Vector3(4.2, -2.15, -2.2),
+      new THREE.Vector3(4.2, -0.3, -0.35)
+    ]);
+
+    // Wire 3: Capacitor (-) Return Bus -> Battery (-) & Switch Discharge B
+    const curveReturnBus = buildWireTube([
+      new THREE.Vector3(4.2, -0.3, 0.35),
+      new THREE.Vector3(4.2, -2.4, 2.2),
+      new THREE.Vector3(-4.2, -2.4, 2.2),
+      new THREE.Vector3(-4.2, -2.6, 0)
+    ]);
+
+    // Wire 4: Discharge Branch (Switch Terminal B -> Ground Return Bus)
+    const curveDischargeBranch = buildWireTube([
+      new THREE.Vector3(-1.0, -2.25, -1.82),
+      new THREE.Vector3(-1.0, -2.4, 2.2)
+    ]);
+
+    // 6. Glowing Charge Carrier Particles Flowing Along Active Circuit Loop
+    const flowParticlesCount = 48;
+    const flowParticles = [];
+    const flowGeo = new THREE.SphereGeometry(0.085, 12, 12);
+    const flowMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff });
+
+    for (let i = 0; i < flowParticlesCount; i++) {
+      const m = new THREE.Mesh(flowGeo, flowMat);
+      circuitGroup.add(m);
+      flowParticles.push({ mesh: m, offset: i / flowParticlesCount });
+    }
+
+    // --------------------------------------------------------------------------
+    // 4. REAL-TIME UPDATE FUNCTIONS FOR 3D GEOMETRY & PHYSICS
+    // --------------------------------------------------------------------------
+    function updateCapacitor3DVisuals(dt, elapsed) {
+      // Scale plate dimensions smoothly from areaCm2 (40..250 -> scale 2.4..5.2)
+      const plateSide = 1.6 + Math.sqrt(state.areaCm2) * 0.22;
+      // Separation distance in 3D units from sepMm (2..15 -> 0.65..3.2)
+      const gap3D = 0.45 + (state.sepMm / 15.0) * 2.5;
+      const halfGap = gap3D * 0.5;
+
+      // Smoothly interpolate 3D transforms
+      topPlate.scale.x += (plateSide - topPlate.scale.x) * 0.16;
+      topPlate.scale.z += (plateSide - topPlate.scale.z) * 0.16;
+      bottomPlate.scale.x = topPlate.scale.x;
+      bottomPlate.scale.z = topPlate.scale.z;
+
+      topPlate.position.y += (halfGap + 0.11 - topPlate.position.y) * 0.16;
+      bottomPlate.position.y += (-halfGap - 0.11 - bottomPlate.position.y) * 0.16;
+
+      topRod.position.y = topPlate.position.y + 2.25;
+      bottomRod.position.y = bottomPlate.position.y - 2.25;
+
+      // Update Dielectric Slab Size & Material Properties
+      const diel = DIELECTRICS[state.dielectricKey];
+      dielectricMesh.scale.x = topPlate.scale.x * 0.96;
+      dielectricMesh.scale.z = topPlate.scale.z * 0.96;
+      dielectricMesh.scale.y = Math.max(0.05, (topPlate.position.y - bottomPlate.position.y) - 0.22);
+      dielectricMat.color.setHex(diel.color);
+      dielectricMat.emissive.setHex(diel.emissive);
+      dielectricMat.opacity += (diel.opacity - dielectricMat.opacity) * 0.15;
+
+      // Calculate Charge Density & Active Particle Count
+      const capPF = computeParallelPlateCapacitancePF(state.areaCm2, state.sepMm, diel.k);
+      const chargeNC = (capPF * 1e-12 * state.capVoltage) * 1e9;
+      const activeCharges = Math.min(MAX_CHARGES, Math.max(0, Math.round((chargeNC / 12.0) * MAX_CHARGES)));
+
+      const gridDim = 8;
+      const span = topPlate.scale.x * 0.42;
+
+      for (let i = 0; i < MAX_CHARGES; i++) {
+        const visible = i < activeCharges && state.capVoltage > 0;
+        posChargePool[i].visible = visible;
+        negChargePool[i].visible = visible;
+
+        if (visible) {
+          const gx = (i % gridDim) / (gridDim - 1) - 0.5;
+          const gz = Math.floor(i / gridDim) / (gridDim - 1) - 0.5;
+          const jitterX = Math.sin(elapsed * 3.0 + i) * 0.03;
+          const jitterZ = Math.cos(elapsed * 2.7 + i) * 0.03;
+
+          posChargePool[i].position.set(gx * span * 2 + jitterX, topPlate.position.y - 0.13, gz * span * 2 + jitterZ);
+          negChargePool[i].position.set(gx * span * 2 - jitterX, bottomPlate.position.y + 0.13, gz * span * 2 - jitterZ);
+        }
+      }
+
+      // Electric Field Vectors Between Plates
+      eFieldGroup.visible = state.showEField && state.capVoltage > 0;
+      const eFieldKvm = state.capVoltage / state.sepMm; // V/mm == kV/m
+      const fieldIntensity = Math.min(1.0, eFieldKvm / 8.0);
+      const arrowGrid = 6;
+      const arrowSpan = topPlate.scale.x * 0.38;
+      const arrowLength = Math.max(0.25, dielectricMesh.scale.y * 0.85);
+
+      for (let i = 0; i < MAX_ARROWS; i++) {
+        const item = eFieldArrows[i];
+        const gx = (i % arrowGrid) / (arrowGrid - 1) - 0.5;
+        const gz = Math.floor(i / arrowGrid) / (arrowGrid - 1) - 0.5;
+
+        item.group.position.set(gx * arrowSpan * 2, 0, gz * arrowSpan * 2);
+        item.shaft.scale.y = arrowLength;
+        item.head.position.y = -arrowLength * 0.5 - 0.04;
+
+        // Animated pulse wave traveling from + plate to - plate
+        const pulse = 0.55 + 0.45 * Math.sin(elapsed * 5.0 - (gx + gz) * 2.0);
+        item.mat.opacity = (0.25 + 0.75 * fieldIntensity) * pulse;
+      }
+    }
+
+    function updateCircuitPhysicsAnd3D(dt, elapsed) {
+      const R = state.resistanceKOhm * 1000; // Ohms
+      const C = state.capacitanceUF * 1e-6;  // Farads
+      const tau = R * C;                     // Seconds
+      const effDt = dt * state.simSpeed;
+
+      if (state.rcState === 'charge') {
+        state.simTime += effDt;
+        const alpha = 1 - Math.exp(-effDt / tau);
+        state.vc += (state.vSource - state.vc) * alpha;
+        state.ic = (state.vSource - state.vc) / R;
+      } else if (state.rcState === 'discharge') {
+        state.simTime += effDt;
+        const alpha = 1 - Math.exp(-effDt / tau);
+        state.vc += (0 - state.vc) * alpha;
+        state.ic = -state.vc / R; // Opposite current direction
+      } else {
+        // Open switch: ideal capacitor holds charge, zero current
+        state.ic = 0;
+      }
+
+      // Record oscilloscope history sample
+      if (state.rcState !== 'open') {
+        state.history.push({ t: state.simTime, vc: state.vc, ic: state.ic * 1000, mode: state.rcState });
+        if (state.history.length > 260) state.history.shift();
+      }
+
+      // Animate 3D Knife Switch Angle
+      let targetYaw = 0;
+      if (state.rcState === 'charge') targetYaw = 0.31;     // Contacts Post A
+      if (state.rcState === 'discharge') targetYaw = -0.31; // Contacts Post B
+      switchPivot.rotation.y += (targetYaw - switchPivot.rotation.y) * 0.18;
+
+      // Update Capacitor Glow Ring intensity based on Vc / Vsource
+      const chargeRatio = Math.min(1, Math.max(0, state.vc / Math.max(1, state.vSource)));
+      capGlowRingMat.opacity = 0.08 + chargeRatio * 0.85;
+      capGlowRing.scale.setScalar(1.0 + chargeRatio * 0.08);
+
+      // Animate Charge Carrier Particles along Active Circuit Loop
+      const currentMag = Math.abs(state.ic);
+      const maxCurrent = state.vSource / R;
+      const normSpeed = maxCurrent > 0 ? (currentMag / maxCurrent) : 0;
+      const showFlow = state.rcState !== 'open' && normSpeed > 0.008;
+
+      flowMat.color.setHex(state.rcState === 'charge' ? 0x00f0ff : 0xf43f5e);
+
+      flowParticles.forEach((p, idx) => {
+        p.mesh.visible = showFlow;
+        if (!showFlow) return;
+
+        p.offset = (p.offset + effDt * (0.15 + normSpeed * 1.35)) % 1.0;
+        const u = p.offset;
+
+        if (state.rcState === 'charge') {
+          // Loop: Battery(+) -> Switch A -> Resistor -> Cap(+) | Cap(-) -> Battery(-)
+          if (u < 0.25) {
+            const pt = curveBatToSw.getPoint(u / 0.25);
+            p.mesh.position.copy(pt);
+          } else if (u < 0.65) {
+            const pt = curveSwToCap.getPoint((u - 0.25) / 0.40);
+            p.mesh.position.copy(pt);
+          } else {
+            const pt = curveReturnBus.getPoint((u - 0.65) / 0.35);
+            p.mesh.position.copy(pt);
+          }
+        } else if (state.rcState === 'discharge') {
+          // Loop: Cap(+) -> Resistor -> Switch B -> Discharge Branch -> Cap(-)
+          if (u < 0.50) {
+            const pt = curveSwToCap.getPoint(1.0 - (u / 0.50));
+            p.mesh.position.copy(pt);
+          } else if (u < 0.72) {
+            const pt = curveDischargeBranch.getPoint((u - 0.50) / 0.22);
+            p.mesh.position.copy(pt);
+          } else {
+            const localU = (u - 0.72) / 0.28; // From x=-1.0 back to Cap(-) at x=4.2
+            const busU = 0.62 * (1.0 - localU);
+            const pt = curveReturnBus.getPoint(Math.max(0, Math.min(1, busU)));
+            p.mesh.position.copy(pt);
+          }
+        }
+      });
+
+      updateCircuitHUD(tau);
+    }
+
+    // --------------------------------------------------------------------------
+    // 5. UI TELEMETRY & CONTROLS SYNCHRONIZATION
+    // --------------------------------------------------------------------------
+    function updateCapacitorHUD() {
+      const diel = DIELECTRICS[state.dielectricKey];
+      const capPF = computeParallelPlateCapacitancePF(state.areaCm2, state.sepMm, diel.k);
+
+      // Format nicely in pF or nF
+      if (capPF >= 1000) {
+        document.getElementById('readout-capacitance').textContent = (capPF / 1000).toFixed(2);
+        document.getElementById('readout-capacitance-unit').textContent = 'nF';
+      } else {
+        document.getElementById('readout-capacitance').textContent = capPF.toFixed(1);
+        document.getElementById('readout-capacitance-unit').textContent = 'pF';
+      }
+
+      // Percentage delta comparison indicator
+      const pctChange = ((capPF - state.prevCapacitancePF) / state.prevCapacitancePF) * 100;
+      const badge = document.getElementById('cap-delta-badge');
+      if (Math.abs(pctChange) < 0.1) {
+        badge.className = 'px-2.5 py-1 rounded-lg text-xs font-mono font-semibold bg-slate-800/90 text-slate-400 border border-slate-700';
+        badge.textContent = '0.0%';
+      } else if (pctChange > 0) {
+        badge.className = 'px-2.5 py-1 rounded-lg text-xs font-mono font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40';
+        badge.textContent = `+${pctChange.toFixed(1)}%`;
+      } else {
+        badge.className = 'px-2.5 py-1 rounded-lg text-xs font-mono font-semibold bg-rose-500/20 text-rose-300 border border-rose-400/40';
+        badge.textContent = `${pctChange.toFixed(1)}%`;
+      }
+    }
+
+    function updateCircuitHUD(tau) {
+      document.getElementById('readout-tau').textContent = `τ = ${tau.toFixed(2)} s`;
+
+      const pct = Math.min(100, Math.max(0, (state.vc / Math.max(0.1, state.vSource)) * 100));
+      document.getElementById('charge-percent-text').textContent = `${Math.round(pct)}%`;
+
+      const circumference = 163.36;
+      const offset = circumference - (pct / 100) * circumference;
+      const ring = document.getElementById('charge-ring');
+      ring.style.strokeDashoffset = offset;
+      ring.setAttribute('stroke', state.rcState === 'discharge' ? '#f43f5e' : '#00f0ff');
+
+      document.getElementById('telemetry-vc').textContent = `${state.vc.toFixed(2)} V`;
+      document.getElementById('telemetry-ic').textContent = `${(state.ic * 1000).toFixed(2)} mA`;
+    }
+
+    // Slider & Button Event Listeners
+    document.getElementById('slider-area').addEventListener('input', (e) => {
+      state.prevCapacitancePF = computeParallelPlateCapacitancePF(state.areaCm2, state.sepMm, DIELECTRICS[state.dielectricKey].k);
+      state.areaCm2 = parseFloat(e.target.value);
+      document.getElementById('val-area').textContent = `${state.areaCm2} cm²`;
+      updateCapacitorHUD();
+    });
+
+    document.getElementById('slider-sep').addEventListener('input', (e) => {
+      state.prevCapacitancePF = computeParallelPlateCapacitancePF(state.areaCm2, state.sepMm, DIELECTRICS[state.dielectricKey].k);
+      state.sepMm = parseFloat(e.target.value);
+      document.getElementById('val-sep').textContent = `${state.sepMm.toFixed(1)} mm`;
+      updateCapacitorHUD();
+    });
+
+    document.getElementById('slider-cap-voltage').addEventListener('input', (e) => {
+      state.capVoltage = parseFloat(e.target.value);
+      document.getElementById('val-cap-voltage').textContent = `${state.capVoltage.toFixed(1)} V`;
+      updateCapacitorHUD();
+    });
+
+    window.setDielectric = function(key) {
+      state.prevCapacitancePF = computeParallelPlateCapacitancePF(state.areaCm2, state.sepMm, DIELECTRICS[state.dielectricKey].k);
+      state.dielectricKey = key;
+      const diel = DIELECTRICS[key];
+      document.getElementById('val-dielectric-k').textContent = `εᵣ = ${diel.k.toFixed(1)}`;
+
+      document.querySelectorAll('.diel-btn').forEach(btn => {
+        btn.className = 'diel-btn py-2 px-2.5 rounded-lg text-xs font-medium border border-slate-700/80 bg-slate-900/50 text-slate-300 hover:border-slate-500 transition';
+      });
+      const activeBtn = document.getElementById(`diel-${key}`);
+      activeBtn.className = 'diel-btn py-2 px-2.5 rounded-lg text-xs font-medium border border-cyan-400/60 bg-cyan-500/20 text-white transition';
+      updateCapacitorHUD();
+    };
+
+    // RC Circuit Sliders
+    document.getElementById('slider-rc-voltage').addEventListener('input', (e) => {
+      state.vSource = parseFloat(e.target.value);
+      document.getElementById('val-rc-voltage').textContent = `${state.vSource.toFixed(1)} V`;
+      batteryTex.dispose();
+      batteryTex = createBatteryLabelTexture(state.vSource);
+      batteryBodyMat.map = batteryTex;
+      batteryBodyMat.needsUpdate = true;
+    });
+
+    document.getElementById('slider-rc-resistance').addEventListener('input', (e) => {
+      state.resistanceKOhm = parseFloat(e.target.value);
+      document.getElementById('val-rc-resistance').textContent = `${state.resistanceKOhm.toFixed(1)} kΩ`;
+      resistorTex.dispose();
+      resistorTex = createResistorTexture(state.resistanceKOhm);
+      resistorMat.map = resistorTex;
+      resistorMat.needsUpdate = true;
+    });
+
+    document.getElementById('slider-rc-capacitance').addEventListener('input', (e) => {
+      state.capacitanceUF = parseFloat(e.target.value);
+      document.getElementById('val-rc-capacitance').textContent = `${state.capacitanceUF} µF`;
+      elecCapTex.dispose();
+      elecCapTex = createElectrolyticCapTexture(state.capacitanceUF, 25);
+      elecCapMat.map = elecCapTex;
+      elecCapMat.needsUpdate = true;
+    });
+
+    document.getElementById('slider-sim-speed').addEventListener('input', (e) => {
+      state.simSpeed = parseFloat(e.target.value);
+      document.getElementById('val-sim-speed').textContent = `${state.simSpeed.toFixed(1)}x`;
+    });
+
+    window.setCircuitState = function(newState) {
+      state.rcState = newState;
+      state.simTime = 0.0;
+      state.history = [];
+
+      const pill = document.getElementById('switch-status-pill');
+      ['sw-charge', 'sw-open', 'sw-discharge'].forEach(id => {
+        document.getElementById(id).className = 'py-2 rounded-lg text-xs font-semibold bg-slate-900/60 text-slate-400 border border-slate-700 hover:text-white transition';
+      });
+
+      if (newState === 'charge') {
+        document.getElementById('sw-charge').className = 'py-2 rounded-lg text-xs font-semibold bg-emerald-500/25 text-emerald-300 border border-emerald-400/60 transition';
+        pill.className = 'text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40';
+        pill.textContent = 'CHARGING';
+        document.getElementById('formula-display').textContent = 'Vc(t) = V₀(1 − e⁻ᵗ/ᴿᶜ)';
+      } else if (newState === 'discharge') {
+        document.getElementById('sw-discharge').className = 'py-2 rounded-lg text-xs font-semibold bg-rose-500/25 text-rose-300 border border-rose-400/60 transition';
+        pill.className = 'text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-400/40';
+        pill.textContent = 'DISCHARGING';
+        document.getElementById('formula-display').textContent = 'Vc(t) = V₀ · e⁻ᵗ/ᴿᶜ';
+      } else {
+        document.getElementById('sw-open').className = 'py-2 rounded-lg text-xs font-semibold bg-cyan-500/25 text-cyan-300 border border-cyan-400/60 transition';
+        pill.className = 'text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-slate-700/60 text-slate-300 border border-slate-500/40';
+        pill.textContent = 'OPEN';
+        document.getElementById('formula-display').textContent = 'I(t) = 0  |  Q = const';
+      }
+    };
+
+    window.resetCircuitSimulation = function() {
+      state.vc = 0.0;
+      state.ic = 0.0;
+      state.simTime = 0.0;
+      state.history = [];
+    };
+
+    // Mode Switching Between 3D Capacitor & 3D RC Circuit Lab
+    window.switchMode = function(mode) {
+      state.mode = mode;
+      const btnCap = document.getElementById('btn-mode-capacitor');
+      const btnCirc = document.getElementById('btn-mode-circuit');
+
+      if (mode === 'capacitor') {
+        capacitorGroup.visible = true;
+        circuitGroup.visible = false;
+
+        btnCap.className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-300 bg-cyan-500/25 text-cyan-300 border border-cyan-400/50 shadow-[0_0_16px_rgba(0,240,255,0.2)]';
+        btnCirc.className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-300 text-slate-400 hover:text-white border border-transparent';
+
+        document.getElementById('controls-capacitor').classList.remove('hidden');
+        document.getElementById('controls-capacitor').classList.add('flex');
+        document.getElementById('controls-circuit').classList.add('hidden');
+        document.getElementById('controls-circuit').classList.remove('flex');
+
+        document.getElementById('graph1-title').textContent = 'Capacitance vs. Separation';
+        document.getElementById('graph1-badge').textContent = 'C ∝ 1/d';
+        document.getElementById('graph2-title').textContent = 'Stored Energy vs. Dielectric';
+        document.getElementById('graph2-badge').textContent = 'U = ½CV²';
+        document.getElementById('formula-display').textContent = 'C = ε₀·εᵣ·A / d';
+
+        camera.position.set(0, 4.6, 11.5);
+        controls.target.set(0, 0, 0);
+      } else {
+        capacitorGroup.visible = false;
+        circuitGroup.visible = true;
+
+        btnCirc.className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-300 bg-violet-500/25 text-cyan-300 border border-cyan-400/50 shadow-[0_0_16px_rgba(139,92,246,0.2)]';
+        btnCap.className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-300 text-slate-400 hover:text-white border border-transparent';
+
+        document.getElementById('controls-circuit').classList.remove('hidden');
+        document.getElementById('controls-circuit').classList.add('flex');
+        document.getElementById('controls-capacitor').classList.add('hidden');
+        document.getElementById('controls-capacitor').classList.remove('flex');
+
+        document.getElementById('graph1-title').textContent = 'Voltage Vc(t) vs. Time';
+        document.getElementById('graph1-badge').textContent = 'τ = RC';
+        document.getElementById('graph2-title').textContent = 'Current |I(t)| vs. Time';
+        document.getElementById('graph2-badge').textContent = 'I₀ = V₀/R';
+
+        setCircuitState(state.rcState);
+
+        camera.position.set(0, 6.8, 11.8);
+        controls.target.set(0, -1.6, 0);
+      }
+      resizeGraphCanvases();
+    };
+
+    window.resetCameraView = function() {
+      if (state.mode === 'capacitor') {
+        camera.position.set(0, 4.6, 11.5);
+        controls.target.set(0, 0, 0);
+      } else {
+        camera.position.set(0, 6.8, 11.8);
+        controls.target.set(0, -1.6, 0);
+      }
+    };
+
+    window.togglePanels = function() {
+      state.panelsVisible = !state.panelsVisible;
+      document.getElementById('left-panel').style.transform = state.panelsVisible ? 'translateX(0)' : 'translateX(-120%)';
+      document.getElementById('right-panel').style.transform = state.panelsVisible ? 'translateX(0)' : 'translateX(120%)';
+      document.getElementById('btn-toggle-hud').textContent = state.panelsVisible ? 'Hide UI' : 'Show UI';
+    };
+
+    // --------------------------------------------------------------------------
+    // 6. HIGH-DPI SCIENTIFIC OSCILLOSCOPE GRAPHS (CANVAS 2D)
+    // --------------------------------------------------------------------------
+    const graph1Canvas = document.getElementById('canvas-graph-1');
+    const graph2Canvas = document.getElementById('canvas-graph-2');
+    const ctx1 = graph1Canvas.getContext('2d');
+    const ctx2 = graph2Canvas.getContext('2d');
+
+    function resizeGraphCanvases() {
+      [graph1Canvas, graph2Canvas].forEach(c => {
+        const rect = c.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        c.width = rect.width * dpr;
+        c.height = rect.height * dpr;
+      });
+    }
+    resizeGraphCanvases();
+
+    function drawScientificGrid(ctx, w, h, pad, xLabel, yLabel, xMaxText, yMaxText, yMinText = '0') {
+      ctx.clearRect(0, 0, w, h);
+
+      // Subtle engineering grid lines
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+      ctx.lineWidth = 1;
+      const cols = 6;
+      const rows = 4;
+
+      for (let i = 0; i <= cols; i++) {
+        const x = pad.left + (i / cols) * (w - pad.left - pad.right);
+        ctx.beginPath();
+        ctx.moveTo(x, pad.top);
+        ctx.lineTo(x, h - pad.bottom);
+        ctx.stroke();
+      }
+      for (let j = 0; j <= rows; j++) {
+        const y = pad.top + (j / rows) * (h - pad.top - pad.bottom);
+        ctx.beginPath();
+        ctx.moveTo(pad.left, y);
+        ctx.lineTo(w - pad.right, y);
+        ctx.stroke();
+      }
+
+      // Axes lines
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(pad.left, pad.top);
+      ctx.lineTo(pad.left, h - pad.bottom);
+      ctx.lineTo(w - pad.right, h - pad.bottom);
+      ctx.stroke();
+
+      // Axis Labels & Scales
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '600 10px "JetBrains Mono", monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText(yMaxText, pad.left - 5, pad.top + 8);
+      ctx.fillText(yMinText, pad.left - 5, h - pad.bottom);
+
+      ctx.textAlign = 'center';
+      ctx.fillText(xLabel, pad.left + (w - pad.left - pad.right) * 0.5, h - 5);
+      ctx.textAlign = 'right';
+      ctx.fillText(xMaxText, w - pad.right, h - 5);
+
+      ctx.save();
+      ctx.translate(11, pad.top + (h - pad.top - pad.bottom) * 0.5);
+      ctx.rotate(-Math.PI / 2);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillText(yLabel, 0, 0);
+      ctx.restore();
+    }
+
+    function renderScientificGraphs() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = graph1Canvas.width / dpr;
+      const h = graph1Canvas.height / dpr;
+      if (w <= 0 || h <= 0) return;
+
+      ctx1.save();
+      ctx1.scale(dpr, dpr);
+      ctx2.save();
+      ctx2.scale(dpr, dpr);
+
+      const pad = { top: 14, right: 14, bottom: 22, left: 42 };
+      const plotW = w - pad.left - pad.right;
+      const plotH = h - pad.top - pad.bottom;
+
+      if (state.mode === 'capacitor') {
+        // GRAPH 1: Capacitance C vs Separation d (Hyperbolic 1/d curve)
+        const diel = DIELECTRICS[state.dielectricKey];
+        const maxCapPF = computeParallelPlateCapacitancePF(state.areaCm2, 2.0, diel.k);
+        drawScientificGrid(ctx1, w, h, pad, 'Separation d (mm)', 'C (pF)', '15mm', `${Math.round(maxCapPF)}`);
+
+        ctx1.strokeStyle = '#00f0ff';
+        ctx1.shadowColor = '#00f0ff';
+        ctx1.shadowBlur = 10;
+        ctx1.lineWidth = 2.4;
+        ctx1.beginPath();
+
+        for (let px = 0; px <= plotW; px += 2) {
+          const dVal = 2.0 + (px / plotW) * 13.0;
+          const cVal = computeParallelPlateCapacitancePF(state.areaCm2, dVal, diel.k);
+          const x = pad.left + px;
+          const y = pad.top + plotH * (1 - Math.min(1, cVal / maxCapPF));
+          if (px === 0) ctx1.moveTo(x, y);
+          else ctx1.lineTo(x, y);
+        }
+        ctx1.stroke();
+        ctx1.shadowBlur = 0;
+
+        // Current operating point marker
+        const curX = pad.left + ((state.sepMm - 2.0) / 13.0) * plotW;
+        const curC = computeParallelPlateCapacitancePF(state.areaCm2, state.sepMm, diel.k);
+        const curY = pad.top + plotH * (1 - Math.min(1, curC / maxCapPF));
+
+        ctx1.fillStyle = '#ffffff';
+        ctx1.beginPath();
+        ctx1.arc(curX, curY, 4.5, 0, Math.PI * 2);
+        ctx1.fill();
+
+        // GRAPH 2: Stored Potential Energy U vs Dielectric Constant εr (Linear)
+        const maxU = 0.5 * (computeParallelPlateCapacitancePF(state.areaCm2, state.sepMm, 10.0) * 1e-12) * (state.capVoltage ** 2) * 1e9; // nJ
+        const safeMaxU = Math.max(0.1, maxU);
+        drawScientificGrid(ctx2, w, h, pad, 'Dielectric εᵣ', 'U (nJ)', '10.0', safeMaxU.toFixed(1));
+
+        ctx2.strokeStyle = '#a855f7';
+        ctx2.shadowColor = '#a855f7';
+        ctx2.shadowBlur = 10;
+        ctx2.lineWidth = 2.4;
+        ctx2.beginPath();
+
+        for (let px = 0; px <= plotW; px += 2) {
+          const kVal = 1.0 + (px / plotW) * 9.0;
+          const cVal = computeParallelPlateCapacitancePF(state.areaCm2, state.sepMm, kVal) * 1e-12;
+          const uVal = 0.5 * cVal * (state.capVoltage ** 2) * 1e9;
+          const x = pad.left + px;
+          const y = pad.top + plotH * (1 - Math.min(1, uVal / safeMaxU));
+          if (px === 0) ctx2.moveTo(x, y);
+          else ctx2.lineTo(x, y);
+        }
+        ctx2.stroke();
+        ctx2.shadowBlur = 0;
+
+        const curKX = pad.left + ((diel.k - 1.0) / 9.0) * plotW;
+        const curU = 0.5 * (curC * 1e-12) * (state.capVoltage ** 2) * 1e9;
+        const curKY = pad.top + plotH * (1 - Math.min(1, curU / safeMaxU));
+        ctx2.fillStyle = '#ffffff';
+        ctx2.beginPath();
+        ctx2.arc(curKX, curKY, 4.5, 0, Math.PI * 2);
+        ctx2.fill();
+
+      } else {
+        // MODE B: RC TRANSIENT EXPONENTIAL CURVES WITH τ = RC HIGHLIGHT
+        const R = state.resistanceKOhm * 1000;
+        const C = state.capacitanceUF * 1e-6;
+        const tau = R * C;
+        const tWindow = Math.max(5 * tau, state.simTime * 1.15);
+        const isDischarging = state.rcState === 'discharge';
+
+        // GRAPH 1: Vc(t) vs Time
+        drawScientificGrid(ctx1, w, h, pad, `Time (s)  [5τ = ${(5 * tau).toFixed(1)}s]`, 'Vc (V)', `${tWindow.toFixed(1)}s`, `${state.vSource.toFixed(0)}V`);
+
+        // Vertical Time Constant τ = RC Dashed Marker
+        const tauX = pad.left + (tau / tWindow) * plotW;
+        if (tauX <= pad.left + plotW) {
+          ctx1.save();
+          ctx1.strokeStyle = 'rgba(16, 185, 129, 0.7)';
+          ctx1.setLineDash([4, 4]);
+          ctx1.beginPath();
+          ctx1.moveTo(tauX, pad.top);
+          ctx1.lineTo(tauX, pad.top + plotH);
+          ctx1.stroke();
+          ctx1.fillStyle = '#34d399';
+          ctx1.font = 'bold 10px "JetBrains Mono", monospace';
+          ctx1.textAlign = 'left';
+          ctx1.fillText(`τ (${isDischarging ? '36.8%' : '63.2%'})`, tauX + 4, pad.top + 12);
+          ctx1.restore();
+        }
+
+        // Theoretical Exponential Curve
+        const vColor = isDischarging ? '#f43f5e' : '#00f0ff';
+        ctx1.strokeStyle = vColor;
+        ctx1.shadowColor = vColor;
+        ctx1.shadowBlur = 10;
+        ctx1.lineWidth = 2.5;
+        ctx1.beginPath();
+
+        for (let px = 0; px <= plotW; px += 2) {
+          const tVal = (px / plotW) * tWindow;
+          const vVal = isDischarging
+            ? state.vSource * Math.exp(-tVal / tau)
+            : state.vSource * (1 - Math.exp(-tVal / tau));
+          const x = pad.left + px;
+          const y = pad.top + plotH * (1 - vVal / state.vSource);
+          if (px === 0) ctx1.moveTo(x, y);
+          else ctx1.lineTo(x, y);
+        }
+        ctx1.stroke();
+        ctx1.shadowBlur = 0;
+
+        // Live Moving Time Cursor Dot on Vc(t)
+        const liveX = pad.left + Math.min(1, state.simTime / tWindow) * plotW;
+        const liveY = pad.top + plotH * (1 - Math.min(1, state.vc / state.vSource));
+        ctx1.fillStyle = '#ffffff';
+        ctx1.beginPath();
+        ctx1.arc(liveX, liveY, 4.5, 0, Math.PI * 2);
+        ctx1.fill();
+
+        // GRAPH 2: Current Magnitude |I(t)| vs Time (Exponential Decay)
+        const iMaxMA = (state.vSource / R) * 1000;
+        drawScientificGrid(ctx2, w, h, pad, `Time (s)  [τ = ${tau.toFixed(2)}s]`, '|I| (mA)', `${tWindow.toFixed(1)}s`, `${iMaxMA.toFixed(2)}`);
+
+        if (tauX <= pad.left + plotW) {
+          ctx2.save();
+          ctx2.strokeStyle = 'rgba(16, 185, 129, 0.7)';
+          ctx2.setLineDash([4, 4]);
+          ctx2.beginPath();
+          ctx2.moveTo(tauX, pad.top);
+          ctx2.lineTo(tauX, pad.top + plotH);
+          ctx2.stroke();
+          ctx2.fillStyle = '#34d399';
+          ctx2.font = 'bold 10px "JetBrains Mono", monospace';
+          ctx2.textAlign = 'left';
+          ctx2.fillText('τ (36.8% I₀)', tauX + 4, pad.top + 12);
+          ctx2.restore();
+        }
+
+        ctx2.strokeStyle = '#f59e0b';
+        ctx2.shadowColor = '#f59e0b';
+        ctx2.shadowBlur = 10;
+        ctx2.lineWidth = 2.5;
+        ctx2.beginPath();
+
+        for (let px = 0; px <= plotW; px += 2) {
+          const tVal = (px / plotW) * tWindow;
+          const iVal = iMaxMA * Math.exp(-tVal / tau);
+          const x = pad.left + px;
+          const y = pad.top + plotH * (1 - iVal / iMaxMA);
+          if (px === 0) ctx2.moveTo(x, y);
+          else ctx2.lineTo(x, y);
+        }
+        ctx2.stroke();
+        ctx2.shadowBlur = 0;
+
+        // Live Moving Time Cursor Dot on |I(t)|
+        const liveIMag = Math.abs(state.ic * 1000);
+        const liveIY = pad.top + plotH * (1 - Math.min(1, liveIMag / Math.max(0.001, iMaxMA)));
+        ctx2.fillStyle = '#ffffff';
+        ctx2.beginPath();
+        ctx2.arc(liveX, liveIY, 4.5, 0, Math.PI * 2);
+        ctx2.fill();
+      }
+
+      ctx1.restore();
+      ctx2.restore();
+    }
+
+    // --------------------------------------------------------------------------
+    // 7. WINDOW RESIZE & MAIN ANIMATION LOOP
+    // --------------------------------------------------------------------------
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      resizeGraphCanvases();
+    });
+
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.getElapsedTime();
+
+      // Gentle ambient dust drift
+      dustSystem.rotation.y = elapsed * 0.025;
+
+      if (state.mode === 'capacitor') {
+        updateCapacitor3DVisuals(dt, elapsed);
+      } else {
+        updateCircuitPhysicsAnd3D(dt, elapsed);
+      }
+
+      renderScientificGraphs();
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function() {
+      updateCapacitorHUD();
+      resizeGraphCanvases();
+      animate();
+    };
+  </script>
+</body>
+</html>
